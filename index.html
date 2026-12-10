@@ -31,14 +31,6 @@
     #cv {
       touch-action: none;
       cursor: default;
-      background-color: #9ca3af;
-      background-image:
-        linear-gradient(45deg, #d1d5db 25%, transparent 25%),
-        linear-gradient(-45deg, #d1d5db 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, #d1d5db 75%),
-        linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
-      background-size: 16px 16px;
-      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
     }
   </style>
 </head>
@@ -71,13 +63,7 @@
           <button data-r="1" class="fr py-1.5 rounded bg-gray-800">1:1</button>
           <button data-r="1.3333" class="fr py-1.5 rounded bg-gray-800">4:3</button>
         </div>
-        <div class="flex items-center gap-2 mt-2 text-sm">
-          <span class="text-gray-400 whitespace-nowrap">Nền</span>
-          <label class="flex items-center gap-1.5 whitespace-nowrap"><input id="bgClear" type="checkbox" checked /> Trong suốt</label>
-          <input id="bg" type="color" value="#000000" class="h-7 w-10 bg-transparent disabled:opacity-30" disabled
-            title="Màu nền" />
-          <button id="fitImg" class="ml-auto whitespace-nowrap px-2 py-1 rounded bg-gray-800 hover:bg-gray-700">Lấp đầy khung</button>
-        </div>
+        <p class="mt-1.5 text-xs text-gray-500">Ảnh luôn phủ kín khung. Khung khác tỉ lệ thì kéo ảnh để chọn phần giữ lại.</p>
       </div>
 
       <div class="space-y-2">
@@ -133,8 +119,8 @@
 
       <div class="flex gap-2">
         <select id="fmt" class="rounded bg-gray-800 px-2 text-sm">
-          <option value="image/png">PNG</option>
           <option value="image/jpeg">JPG</option>
+          <option value="image/png">PNG</option>
         </select>
         <button id="export"
           class="flex-1 py-2.5 rounded bg-yellow-500 text-gray-900 font-semibold hover:bg-yellow-400 disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed"
@@ -142,8 +128,7 @@
       </div>
 
       <p class="text-xs text-gray-500 leading-relaxed">
-        Bấm chọn ảnh hoặc watermark rồi kéo để di chuyển. Kéo ô vuông ở góc, lăn chuột, hoặc bấm + / − để phóng to/thu
-        nhỏ.
+        Kéo watermark để di chuyển. Kéo ô vuông ở góc, lăn chuột, hoặc bấm + / − để phóng to/thu nhỏ.
         Phím mũi tên để nhích từng chút.
       </p>
     </aside>
@@ -156,7 +141,7 @@
         <span class="hidden lg:block text-sm">hoặc bấm để chọn ảnh</span>
         <span class="lg:hidden text-lg">Chạm để chọn ảnh</span>
       </label>
-      <canvas id="cv" class="hidden shadow-2xl max-w-full max-h-full"></canvas>
+      <canvas id="cv" class="hidden max-w-full max-h-full"></canvas>
     </main>
   </div>
 
@@ -172,7 +157,6 @@
         frame: 'auto', W: 1500, H: 2000,
         im: { x: 0, y: 0, w: 0, h: 0 },   // lớp ảnh
         wm: { x: 0, y: 0, s: 1 },          // lớp watermark (s = tỉ lệ)
-        sel: 'wm',
         drag: null
       };
 
@@ -264,15 +248,10 @@
       }
 
       /* ---------- Render ---------- */
-      // JPG không có kênh trong suốt → khi xuất JPG mà nền trong suốt thì lót trắng
-      function render(ui = true, forJpg = false) {
+      function render(ui = true) {
         if (!S.img) return;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, S.W, S.H);
-        if (!$('bgClear').checked || forJpg) {
-          ctx.fillStyle = $('bgClear').checked ? '#ffffff' : $('bg').value;
-          ctx.fillRect(0, 0, S.W, S.H);
-        }
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(S.img, S.im.x, S.im.y, S.im.w, S.im.h);
         drawWM();
@@ -282,12 +261,12 @@
       function scr() { const r = cv.getBoundingClientRect(); return S.W / r.width; } // px canvas / px màn hình
 
       function drawUI() {
-        const b = box(S.sel), k = scr(), hs = 14 * k;
+        const b = box('wm'), k = scr(), hs = 14 * k;
         ctx.save();
         ctx.lineWidth = 2 * k;
         ctx.setLineDash([8 * k, 6 * k]);
         ctx.strokeStyle = '#f5b800';
-        const p = S.sel === 'wm' ? 8 * k : 0;
+        const p = 8 * k;
         ctx.strokeRect(b.x - p, b.y - p, b.w + 2 * p, b.h + 2 * p);
         ctx.setLineDash([]);
         for (const [cx, cy] of corners(b, p)) {
@@ -319,6 +298,11 @@
         const k = Math.max(S.W / iw, S.H / ih);
         S.im.w = iw * k; S.im.h = ih * k;
         S.im.x = (S.W - S.im.w) / 2; S.im.y = (S.H - S.im.h) / 2;
+      }
+      // ảnh nền luôn phủ kín khung: chỉ cho dịch trong phần thừa ra
+      function panImage(x, y) {
+        S.im.x = Math.min(0, Math.max(S.W - S.im.w, x));
+        S.im.y = Math.min(0, Math.max(S.H - S.im.h, y));
       }
       function placeWM(c) {
         const L = wmLayout(), m = S.W * 0.045;
@@ -357,20 +341,15 @@
         });
       }
       markFrame();
-      $('fitImg').onclick = () => { if (S.img) { fitImage(); render(); } };
-      document.querySelectorAll('.corner').forEach(b => b.onclick = () => { if (S.img) { placeWM(b.dataset.c); S.sel = 'wm'; render(); } });
-      $('bgClear').addEventListener('change', () => {
-        $('bg').disabled = $('bgClear').checked;
-        if ($('bgClear').checked) $('fmt').value = 'image/png';
-      });
-      ['tTime', 'tDate', 'tDow', 'tLoc', 'cText', 'cBar', 'shadow', 'pin', 'op', 'bg', 'bgClear'].forEach(id => $(id).addEventListener('input', () => render()));
+      document.querySelectorAll('.corner').forEach(b => b.onclick = () => { if (S.img) { placeWM(b.dataset.c); render(); } });
+      ['tTime', 'tDate', 'tDow', 'tLoc', 'cText', 'cBar', 'shadow', 'pin', 'op'].forEach(id => $(id).addEventListener('input', () => render()));
 
       /* ---------- Kéo thả / co giãn ---------- */
       function pt(e) { const r = cv.getBoundingClientRect(), k = S.W / r.width; return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; }
       const inBox = (p, b, pad = 0) => p.x >= b.x - pad && p.x <= b.x + b.w + pad && p.y >= b.y - pad && p.y <= b.y + b.h + pad;
 
       function hitHandle(p) {
-        const k = scr(), b = box(S.sel), pd = S.sel === 'wm' ? 8 * k : 0, r = 16 * k;
+        const k = scr(), b = box('wm'), pd = 8 * k, r = 16 * k;
         const cs = corners(b, pd);
         for (let i = 0; i < 4; i++) if (Math.abs(p.x - cs[i][0]) < r && Math.abs(p.y - cs[i][1]) < r) return i;
         return -1;
@@ -392,20 +371,16 @@
         const now = performance.now(), k = scr();
         const dbl = now - lastTap.t < 350 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24 * k;
         lastTap = { t: dbl ? 0 : now, x: p.x, y: p.y };
-        if (dbl && inBox(p, box('wm'), 8 * k)) { e.preventDefault(); S.sel = 'wm'; render(); editAt(p); return; }
-        let h = hitHandle(p);
-        if (h < 0) {
-          if (inBox(p, box('wm'), 8 * scr())) S.sel = 'wm';
-          else if (inBox(p, box('im'))) S.sel = 'im';
-          else { render(); return; }
-          h = hitHandle(p);
-        }
-        const b = box(S.sel);
+        const onWM = inBox(p, box('wm'), 8 * k);
+        if (dbl && onWM) { e.preventDefault(); editAt(p); return; }
+        const h = hitHandle(p), b = box('wm');
         if (h >= 0) {
           const opp = corners(b)[3 - h];                     // góc đối diện làm điểm neo
           S.drag = { mode: 'resize', h, ax: opp[0], ay: opp[1], d0: Math.hypot(p.x - opp[0], p.y - opp[1]), b0: b, s0: S.wm.s };
-        } else {
+        } else if (onWM) {
           S.drag = { mode: 'move', p0: p, b0: b };
+        } else {
+          S.drag = { mode: 'pan', p0: p, x0: S.im.x, y0: S.im.y };   // kéo ảnh nền (chỉ khi có phần bị cắt)
         }
         cv.setPointerCapture(e.pointerId);
         render();
@@ -417,20 +392,21 @@
         if (!S.drag) {
           const h = hitHandle(p);
           cv.style.cursor = h === 0 || h === 3 ? 'nwse-resize' : h === 1 || h === 2 ? 'nesw-resize'
-            : (inBox(p, box('wm'), 8 * scr()) || inBox(p, box('im'))) ? 'move' : 'default';
+            : inBox(p, box('wm'), 8 * scr()) ? 'move'
+            : (S.im.w > S.W + 1 || S.im.h > S.H + 1) ? 'grab' : 'default';
           return;
         }
         const D = S.drag;
         if (D.mode === 'move') {
-          const dx = p.x - D.p0.x, dy = p.y - D.p0.y;
-          setPos(D.b0.x + dx, D.b0.y + dy);
+          S.wm.x = D.b0.x + p.x - D.p0.x; S.wm.y = D.b0.y + p.y - D.p0.y;
+        } else if (D.mode === 'pan') {
+          panImage(D.x0 + p.x - D.p0.x, D.y0 + p.y - D.p0.y);
         } else {
           const k = Math.max(0.05, Math.hypot(p.x - D.ax, p.y - D.ay) / D.d0);
           const w = D.b0.w * k, h = D.b0.h * k;
           const right = D.h === 1 || D.h === 3, bottom = D.h === 2 || D.h === 3;
           const nx = right ? D.ax : D.ax - w, ny = bottom ? D.ay : D.ay - h;
-          if (S.sel === 'im') { S.im.w = w; S.im.h = h; S.im.x = nx; S.im.y = ny; }
-          else { S.wm.s = D.s0 * k; S.wm.x = nx; S.wm.y = ny; }
+          S.wm.s = D.s0 * k; S.wm.x = nx; S.wm.y = ny;
         }
         render();
       });
@@ -438,32 +414,29 @@
       cv.addEventListener('pointerup', endDrag);
       cv.addEventListener('pointercancel', endDrag);
 
-      function setPos(x, y) { if (S.sel === 'im') { S.im.x = x; S.im.y = y; } else { S.wm.x = x; S.wm.y = y; } }
-
-      function scaleSel(k, cx, cy) {
-        const b = box(S.sel);
+      // phóng to/thu nhỏ watermark quanh điểm (cx, cy), mặc định là tâm watermark
+      function scaleWM(k, cx, cy) {
+        const b = box('wm');
         if (cx === undefined) { cx = b.x + b.w / 2; cy = b.y + b.h / 2; }
-        const nx = cx - (cx - b.x) * k, ny = cy - (cy - b.y) * k;
-        if (S.sel === 'im') { S.im.w *= k; S.im.h *= k; } else { S.wm.s = Math.max(0.05, S.wm.s * k); }
-        setPos(nx, ny);
+        const s = Math.max(0.05, S.wm.s * k); k = s / S.wm.s;
+        S.wm.s = s; S.wm.x = cx - (cx - b.x) * k; S.wm.y = cy - (cy - b.y) * k;
         render();
       }
       cv.addEventListener('wheel', e => {
         if (!S.img) return;
         e.preventDefault();
         const p = pt(e);
-        if (inBox(p, box('wm'), 8 * scr())) S.sel = 'wm'; else if (inBox(p, box('im'))) S.sel = 'im';
-        scaleSel(e.deltaY < 0 ? 1.06 : 1 / 1.06, p.x, p.y);
+        const z = e.deltaY < 0 ? 1.06 : 1 / 1.06;
+        if (inBox(p, box('wm'), 8 * scr())) scaleWM(z, p.x, p.y); else scaleWM(z);
       }, { passive: false });
 
       window.addEventListener('keydown', e => {
         if (!S.img || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-        const st = (e.shiftKey ? 20 : 4) * scr(), b = box(S.sel);
+        const st = (e.shiftKey ? 20 : 4) * scr();
         const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
-        if (mv) { e.preventDefault(); setPos(b.x + mv[0], b.y + mv[1]); render(); }
-        else if (e.key === '+' || e.key === '=') scaleSel(1.05);
-        else if (e.key === '-') scaleSel(1 / 1.05);
-        else if (e.key === 'Tab') { e.preventDefault(); S.sel = S.sel === 'wm' ? 'im' : 'wm'; render(); }
+        if (mv) { e.preventDefault(); S.wm.x += mv[0]; S.wm.y += mv[1]; render(); }
+        else if (e.key === '+' || e.key === '=') scaleWM(1.05);
+        else if (e.key === '-') scaleWM(1 / 1.05);
       });
 
       window.addEventListener('resize', () => render());
@@ -471,7 +444,7 @@
       /* ---------- Xuất ảnh ---------- */
       $('export').onclick = () => {
         const type = $('fmt').value;
-        render(false, type === 'image/jpeg');
+        render(false);
         cv.toBlob(blob => {
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
